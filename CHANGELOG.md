@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 - 2026-11-28
+
+- BaseNet kept a CPU core busy all the time (about 97 % of one of the TV's four cores): the
+  virtual card's descriptor is non-blocking and libcore's `read()` returns 0 on EAGAIN, so the
+  receive loop spun on an idle card. It now waits in `poll()`.
+- BaseNet exits once its APK is gone after an update too (not only after an uninstall), so the
+  updated app starts the new helper instead of the old one running until the next reboot.
+
 ## 1.3.0 - 2026-11-19
 
 - Play Store updates stayed "Pending" when the adapter was the only connection: Android treats a

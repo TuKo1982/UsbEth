@@ -12,6 +12,10 @@ import android.net.LocalServerSocket;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructPollfd;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -127,12 +131,17 @@ public final class BaseNet {
         io.start();
 
         if (apk != null) {
-            // gone with the app (uninstalled): nothing left behind until the next reboot
+            // gone with this APK: uninstalled (nothing left behind until the next reboot) or
+            // updated (the new APK lives elsewhere; the app starts its own BaseNet once this
+            // one's network is lost, so a fixed helper does not wait for the next reboot)
             final File f = new File(apk);
             Thread w = new Thread(() -> {
                 while (true) {
                     try { Thread.sleep(60_000); } catch (InterruptedException e) { return; }
-                    if (!f.exists() && !installed()) { log("UsbEth uninstalled, exiting"); System.exit(0); }
+                    if (!f.exists()) {
+                        log(installed() ? "UsbEth updated, exiting (the app starts the new helper)" : "UsbEth uninstalled, exiting");
+                        System.exit(0);
+                    }
                 }
             }, "basenet-watch");
             w.setDaemon(true);
@@ -155,7 +164,18 @@ public final class BaseNet {
     /** Answers DHCP (one fixed lease) and ARP for the fake gateway; everything else is dropped. */
     static void serve(FileInputStream in, FileOutputStream out) throws Exception {
         byte[] f = new byte[2048];
+        // the TAP descriptor is non-blocking and libcore's read() returns 0 on EAGAIN: without
+        // the poll this loop spun on an idle card and kept a CPU core busy (1.3.0)
+        StructPollfd[] pfd = {new StructPollfd()};
+        pfd[0].fd = tapFd.getFileDescriptor();
+        pfd[0].events = (short) OsConstants.POLLIN;
         while (true) {
+            try {
+                Os.poll(pfd, -1);
+            } catch (ErrnoException e) {
+                if (e.errno == OsConstants.EINTR) continue;
+                throw e;
+            }
             int n = in.read(f);
             if (n < 14) { if (n < 0) throw new java.io.EOFException(); continue; }
             int et = ((f[12] & 255) << 8) | (f[13] & 255);
