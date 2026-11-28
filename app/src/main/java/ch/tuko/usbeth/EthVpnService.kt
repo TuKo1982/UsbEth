@@ -276,9 +276,9 @@ class EthVpnService : VpnService() {
                 if (dev == null) { log("no device in the intent"); stopBridge(); return START_NOT_STICKY }
                 if (running) { log("already running"); return START_STICKY }
                 if (selecting) {
-                    val age = SystemClock.elapsedRealtime() - selStep
-                    if (age < SELECT_STALE_MS) { log("adapter selection already in progress"); return START_NOT_STICKY }
-                    log("adapter selection stuck for ${age / 1000} s, starting over")
+                    val age = selAge()
+                    if (age < SELECT_STALE_MS) { log("adapter selection already in progress${sleptNote()}"); return START_NOT_STICKY }
+                    log("adapter selection stuck for ${age / 1000} s${sleptNote()}, starting over")
                     endSelection()
                 }
                 startSelection(dev)
@@ -330,10 +330,26 @@ class EthVpnService : VpnService() {
     @Volatile private var selGen = 0
     /** Adapter whose permission answer or link probe is awaited. */
     @Volatile private var pendingDev: UsbDevice? = null
-    /** Time of the last selection step (elapsedRealtime). */
+    /**
+     * Time of the last selection step, in uptime: the clock of [main]'s delays, which stops while
+     * the TV is in deep sleep. A permission dialog opened during standby (the adapter re-enumerates
+     * then) is answered at wake-up: sleep time is not time spent waiting for an answer, and
+     * counting it (elapsedRealtime, up to 1.3.1) logged "stuck for 1381 s" for a selection that
+     * then completed within seconds of the wake-up, and threw it away.
+     */
     @Volatile private var selStep = 0L
+    /** Same moment in elapsedRealtime, only to report the sleep time in the log. */
+    @Volatile private var selStepReal = 0L
 
-    private fun markStep() { selStep = SystemClock.elapsedRealtime() }
+    private fun markStep() { selStep = SystemClock.uptimeMillis(); selStepReal = SystemClock.elapsedRealtime() }
+
+    /** Awake time since the last selection step. */
+    private fun selAge() = SystemClock.uptimeMillis() - selStep
+
+    private fun sleptNote(): String {
+        val slept = SystemClock.elapsedRealtime() - selStepReal - selAge()
+        return if (slept >= 5_000) " (TV asleep ${slept / 1000} s meanwhile)" else ""
+    }
 
     private fun endSelection() {
         selecting = false; selGen++; pendingDev = null; candidates.clear()
@@ -347,9 +363,9 @@ class EthVpnService : VpnService() {
     private val selWatchdog = object : Runnable {
         override fun run() {
             if (!selecting) return
-            val age = SystemClock.elapsedRealtime() - selStep
+            val age = selAge()
             if (age < SELECT_TIMEOUT_MS) { main.postDelayed(this, SELECT_TIMEOUT_MS - age); return }
-            abortSelection("no answer for ${pendingDev?.let { adapterName(it) } ?: "the adapter"} in ${age / 1000} s")
+            abortSelection("no answer for ${pendingDev?.let { adapterName(it) } ?: "the adapter"} in ${age / 1000} s${sleptNote()}")
         }
     }
 

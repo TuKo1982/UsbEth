@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.2 - 2026-11-28
+
+- Adapter selection after a standby: the USB adapter re-enumerates while the TV sleeps, and the
+  permission dialog opened then is answered at wake-up. The selection age counted the sleep, so
+  the wake-up logged "adapter selection stuck for 1381 s, starting over" and threw away a selection
+  that was about to complete (its permission answer was then ignored). The age and the 60 s
+  watchdog now count awake time only (the clock of the watchdog's own delay), and the log shows the
+  sleep time apart: "(TV asleep 1381 s meanwhile)".
+
 ## 1.3.1 - 2026-11-28
 
 - BaseNet kept a CPU core busy all the time (about 97 % of one of the TV's four cores): the
