@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.3 - 2026-12-09
+
+- The app window could stay on screen after the TV was switched on. At boot the system USB
+  dialog (confirmed by the auto-OK service) opens the app before the boot broadcast has started
+  the bridge service, and the app only went back to the background when that service was already
+  running. It now always goes back to the background when the system opens it for an adapter,
+  unless the VPN consent still has to be given.
+
 ## 1.3.2 - 2026-11-28
 
 - Adapter selection after a standby: the USB adapter re-enumerates while the TV sleeps, and the

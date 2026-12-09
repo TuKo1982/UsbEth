@@ -109,9 +109,11 @@ class MainActivity : AppCompatActivity() {
         if (i?.getBooleanExtra(EXTRA_AUTOCONNECT, false) == true && !EthVpnService.running) { connect(); return }
         if (i?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
             val dev: UsbDevice? = i.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-            // reconnection after a wake-up (the system dialog comes late, often once the service
-            // has already reconnected): no need to show the app over what the user is doing
-            val background = EthVpnService.running || EthVpnService.waiting
+            // this launch comes from the system USB dialog, never from the user (at boot it comes
+            // before the boot broadcast starts the service, after a wake-up often once the
+            // service has already reconnected): stay in the background unless the VPN consent
+            // dialog still has to be shown
+            val background = VpnService.prepare(this) == null
             if (dev != null && !EthVpnService.running) {
                 EthVpnService.log("adapter plugged in: ${dev.productName}")
                 proceed(dev)
